@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Lappkast – Online fiske guide Luleå</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    :root {
+      --bg: #050607;
+      --panel: rgba(10, 12, 14, 0.92);
+      --panel2: rgba(18, 20, 22, 0.92);
+      --text: #f7f3e8;
+      --muted: #b8b3a8;
+      --red: #e62a23;
+      --red2: #9e1712;
+      --green: #36a245;
+      --orange: #ff8a00;
+      --blue: #1d72d8;
+      --teal: #39c6c7;
+      --gold: #e4bd76;
+      --border: rgba(255,255,255,0.14);
+      --shadow: 0 20px 60px rgba(0,0,0,0.38);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: Arial, Helvetica, sans-serif;
+      background:
+        radial-gradient(circle at top left, rgba(230, 42, 35, 0.08), transparent 34%),
+        linear-gradient(180deg, #070809, #030405);
+      color: var(--text);
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 999;
+      background: rgba(0,0,0,0.92);
+      border-bottom: 2px solid var(--red);
+      padding: 14px 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      backdrop-filter: blur(12px);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      min-width: 260px;
+    }
+
+    .brand img {
+      width: 86px;
+      height: 86px;
+      object-fit: cover;
+      border-radius: 50%;
+      box-shadow: 0 0 0 2px rgba(255,255,255,0.08);
+      background: #111;
+    }
+
+    .title-wrap h1 {
+      margin: 0;
+      font-size: clamp(1.5rem, 3vw, 2.7rem);
+      letter-spacing: -0.04em;
+      line-height: 1.05;
+    }
+
+    .title-wrap p {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .pill {
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.045);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 999px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: 0.18s;
+    }
+
+    .pill:hover, .pill.active {
+      border-color: var(--red);
+      color: white;
+      background: rgba(230,42,35,0.22);
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 430px;
+      min-height: calc(100vh - 116px);
+    }
+
+    .map-shell {
+      position: relative;
+      min-height: calc(100vh - 116px);
+    }
+
+    #map {
+      width: 100%;
+      height: calc(100vh - 116px);
+      min-height: 660px;
+      background: #0b1214;
+    }
+
+    .map-overlay {
+      position: absolute;
+      left: 18px;
+      bottom: 18px;
+      z-index: 700;
+      width: min(330px, calc(100% - 36px));
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: var(--shadow);
+    }
+
+    .map-overlay h2 {
+      margin: 0 0 12px;
+      font-size: 1.05rem;
+      border-bottom: 1px solid rgba(230,42,35,0.55);
+      padding-bottom: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .legend {
+      display: grid;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .dot {
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+      display: inline-block;
+      border: 1px solid rgba(255,255,255,0.35);
+    }
+
+    aside {
+      background: linear-gradient(180deg, rgba(8,9,10,0.96), rgba(16,17,18,0.96));
+      border-left: 1px solid var(--border);
+      padding: 18px;
+      max-height: calc(100vh - 116px);
+      overflow-y: auto;
+    }
+
+    .detail-card {
+      background:
+        linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.035));
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+
+    .detail-hero {
+      min-height: 150px;
+      padding: 18px;
+      background:
+        linear-gradient(90deg, rgba(0,0,0,0.82), rgba(0,0,0,0.20)),
+        radial-gradient(circle at 80% 30%, rgba(61, 112, 55, 0.48), transparent 36%),
+        linear-gradient(135deg, #0f1a13, #1b2f2d 48%, #233a4a);
+      display: flex;
+      align-items: flex-end;
+    }
+
+    .detail-hero h2 {
+      margin: 0;
+      font-size: 1.8rem;
+      line-height: 1.05;
+    }
+
+    .detail-body {
+      padding: 18px;
+    }
+
+    .species-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin: 10px 0 12px;
+    }
+
+    .tag {
+      border-radius: 999px;
+      padding: 5px 9px;
+      font-size: 0.78rem;
+      font-weight: 900;
+      color: #fff;
+    }
+
+    .tag.green { background: var(--green); }
+    .tag.red { background: var(--red); }
+    .tag.orange { background: var(--orange); }
+    .tag.blue { background: var(--blue); }
+    .tag.teal { background: var(--teal); }
+
+    .detail-body p {
+      color: var(--muted);
+      line-height: 1.5;
+      margin: 9px 0;
+    }
+
+    .info-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 10px;
+      margin-top: 13px;
+    }
+
+    .info-box {
+      background: rgba(0,0,0,0.28);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 13px;
+    }
+
+    .info-box h3 {
+      margin: 0 0 8px;
+      color: var(--gold);
+      font-size: 0.9rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .info-box ul {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--muted);
+    }
+
+    .buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .btn {
+      text-align: center;
+      text-decoration: none;
+      color: white;
+      border-radius: 13px;
+      padding: 12px 10px;
+      font-weight: 900;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,0.06);
+    }
+
+    .btn.primary {
+      background: linear-gradient(180deg, #e63a32, #9e1712);
+      border-color: rgba(255,255,255,0.18);
+    }
+
+    .section-title {
+      margin: 17px 0 11px;
+      font-size: 1rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+
+    .spot-list {
+      display: grid;
+      gap: 8px;
+    }
+
+    .spot-card {
+      display: grid;
+      grid-template-columns: 34px 1fr auto;
+      gap: 10px;
+      align-items: center;
+      background: rgba(255,255,255,0.045);
+      border: 1px solid rgba(255,255,255,0.10);
+      border-radius: 16px;
+      padding: 10px;
+      cursor: pointer;
+      transition: 0.18s;
+    }
+
+    .spot-card:hover, .spot-card.active {
+      border-color: var(--red);
+      background: rgba(230,42,35,0.14);
+    }
+
+    .mini-marker {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      color: white;
+      border: 2px solid rgba(255,255,255,0.85);
+      font-size: 0.82rem;
+    }
+
+    .spot-card strong {
+      display: block;
+      font-size: 0.94rem;
+    }
+
+    .spot-card span {
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+
+    .chev {
+      color: var(--muted);
+      font-size: 1.3rem;
+    }
+
+    .marker {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      color: white;
+      font-weight: 900;
+      border: 3px solid white;
+      box-shadow: 0 5px 18px rgba(0,0,0,0.55);
+      font-size: 1rem;
+    }
+
+    .green { background: var(--green); }
+    .red { background: var(--red); }
+    .orange { background: var(--orange); }
+    .blue { background: var(--blue); }
+    .teal { background: var(--teal); }
+
+    .multi {
+      background: conic-gradient(var(--green), var(--red), var(--blue), var(--orange), var(--green));
+    }
+
+    .leaflet-popup-content-wrapper {
+      border-radius: 18px;
+      background: #0e1012;
+      color: var(--text);
+      border: 1px solid rgba(255,255,255,0.16);
+    }
+
+    .leaflet-popup-tip {
+      background: #0e1012;
+    }
+
+    .popup h2 {
+      margin: 0 0 8px;
+      color: var(--text);
+      font-size: 1.2rem;
+    }
+
+    .popup p {
+      margin: 6px 0;
+      color: #d8d8d8;
+      line-height: 1.35;
+    }
+
+    .popup a {
+      display: inline-block;
+      margin-top: 8px;
+      color: white;
+      background: var(--red);
+      padding: 8px 10px;
+      border-radius: 999px;
+      text-decoration: none;
+      font-weight: 900;
+    }
+
+    .premium-note {
+      margin-top: 14px;
+      padding: 12px;
+      border-radius: 16px;
+      border: 1px solid rgba(228,189,118,0.35);
+      color: var(--muted);
+      background: rgba(228,189,118,0.08);
+      font-size: 0.86rem;
+      line-height: 1.45;
+    }
+
+    @media (max-width: 1050px) {
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      #map {
+        height: 68vh;
+        min-height: 430px;
+      }
+
+      aside {
+        max-height: none;
+        border-left: none;
+        border-top: 1px solid var(--border);
+      }
+
+      .map-overlay {
+        position: static;
+        width: auto;
+        margin: 12px;
+      }
+
+      .map-shell {
+        display: flex;
+        flex-direction: column;
+      }
+    }
+
+    @media (max-width: 620px) {
+      header {
+        align-items: flex-start;
+      }
+
+      .brand img {
+        width: 68px;
+        height: 68px;
+      }
+
+      .top-actions {
+        width: 100%;
+        justify-content: flex-start;
+      }
+
+      .pill {
+        padding: 8px 10px;
+        font-size: 0.86rem;
+      }
+
+      .buttons {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <header>
+    <div class="brand">
+      <img src="logo.png" alt="Lappkast logga" onerror="this.style.display='none'">
+      <div class="title-wrap">
+        <h1>Lappkast – Online fiske guide Luleå</h1>
+        <p>Interaktiv karta med lokala fiskeplatser, teknik och rekommenderade drag.</p>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <button class="pill active" onclick="setMapStyle('standard', this)">Karta</button>
+      <button class="pill" onclick="setMapStyle('satellite', this)">Satellit</button>
+      <button class="pill" onclick="fitAll()">Visa alla</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="map-shell">
+      <div id="map"></div>
+
+      <div class="map-overlay">
+        <h2>Teckenförklaring</h2>
+        <div class="legend">
+          <div class="legend-item"><span class="dot green"></span> Abborre</div>
+          <div class="legend-item"><span class="dot red"></span> Gädda</div>
+          <div class="legend-item"><span class="dot blue"></span> Harr / öring</div>
+          <div class="legend-item"><span class="dot orange"></span> Regnbåge / röding</div>
+          <div class="legend-item"><span class="dot multi"></span> Flera arter på samma plats</div>
+        </div>
+      </div>
+    </section>
+
+    <aside>
+      <section class="detail-card" id="detailCard">
+        <div class="detail-hero">
+          <h2 id="detailTitle">Välj en fiskeplats</h2>
+        </div>
+        <div class="detail-body">
+          <div class="species-tags" id="detailTags"></div>
+          <p id="detailText">Klicka på en markör eller plats i listan för att se tips, teknik och rekommenderade drag.</p>
+
+          <div class="info-grid">
+            <div class="info-box">
+              <h3>Rekommenderad teknik</h3>
+              <ul id="detailTechniques">
+                <li>Välj en plats för att se teknik.</li>
+              </ul>
+            </div>
+
+            <div class="info-box">
+              <h3>Lappkast dragtips</h3>
+              <ul id="detailBaits">
+                <li>Välj en plats för att se drag.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="buttons">
+            <a class="btn primary" id="mapsBtn" href="#" target="_blank">Öppna plats</a>
+            <a class="btn" id="shopBtn" href="https://lappkast.qbutik.se/" target="_blank">Köp drag</a>
+          </div>
+
+          <div class="premium-note">
+            Kontrollera alltid fiskekort, fredningstider, minimimått och lokala regler innan du fiskar.
+          </div>
+        </div>
+      </section>
+
+      <h2 class="section-title">Alla fiskeplatser</h2>
+      <div class="spot-list" id="spotList"></div>
+    </aside>
+  </main>
+
+  <script>
+    const map = L.map("map", {
+      scrollWheelZoom: true,
+      zoomControl: false
+    }).setView([65.61, 22.19], 10);
+
+    L.control.zoom({ position: "bottomright" }).addTo(map);
+
+    const standardLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      attribution: "&copy; OpenStreetMap"
+    });
+
+    // Satellit-liknande gratis tile layer från Esri.
+    const satelliteLayer = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", {
+      maxZoom: 19,
+      attribution: "Tiles &copy; Esri"
+    });
+
+    standardLayer.addTo(map);
+    let currentLayer = standardLayer;
+
+    const spots = [
+      {
+        id: 1,
+        name: "Södra hamnplan",
+        coords: [65.579, 22.151],
+        color: "green",
+        species: [
+          { name: "Abborre", color: "green" }
+        ],
+        area: "Stadsfiske",
+        text: "Stadsnära abborrfiske där fisken ofta står längs kajkanter, djupare partier och övergångar mellan hård botten och mjukare botten.",
+        techniques: [
+          "Fiska djupt längs hamnplanens kant.",
+          "Låt jiggen sjunka till botten och fiska hem med små lyft.",
+          "Testa vevstopp – många hugg kommer när jiggen faller."
+        ],
+        baits: [
+          "Abborrjigg 7 cm – Emerald Oil",
+          "Motoroil eller Olive vid klarare vatten",
+          "Pearl/Silver om småfisk syns nära ytan"
+        ]
+      },
+      {
+        id: 2,
+        name: "Lulsundskanalen",
+        coords: [65.602, 22.175],
+        color: "multi",
+        species: [
+          { name: "Abborre", color: "green" },
+          { name: "Gädda", color: "red" }
+        ],
+        area: "Stadsfiske",
+        text: "Ett lättillgängligt stadsfiske där både abborre och gädda kan stå nära kanter, broar, växtlighet och lugnare partier.",
+        techniques: [
+          "Kasta längs kanter och brofästen.",
+          "Använd mindre jiggar för abborre.",
+          "Byt till större profil om du ser gäddaktivitet."
+        ],
+        baits: [
+          "Abborre: Emerald Oil, Motoroil, Olive",
+          "Gädda: Fire Tiger eller Black Aurora",
+          "Fiska långsamt vid kallt vatten"
+        ]
+      },
+      {
+        id: 3,
+        name: "Gültzauudden",
+        coords: [65.592, 22.142],
+        color: "multi",
+        species: [
+          { name: "Abborre", color: "green" },
+          { name: "Gädda", color: "red" }
+        ],
+        area: "Stadsnära naturfiske",
+        text: "En fin plats nära stan med mer naturkänsla. Fiska runt vikar, kanter och grundområden där småfisk gärna samlas.",
+        techniques: [
+          "Fiska runt små vikar och steniga kanter.",
+          "Gädda kan stå grunt vid molnigt väder.",
+          "Abborre står ofta nära botten eller struktur."
+        ],
+        baits: [
+          "Abborre: Emerald Oil eller Motoroil",
+          "Gädda: Fire Tiger eller Black Aurora",
+          "Chartreuse fungerar bra i grumligare vatten"
+        ]
+      },
+      {
+        id: 4,
+        name: "Karlsvik",
+        coords: [65.601, 22.070],
+        color: "multi",
+        species: [
+          { name: "Gädda", color: "red" },
+          { name: "Abborre", color: "green" }
+        ],
+        area: "Utanför staden",
+        text: "Ett bra område för den som vill fiska lite utanför centrum. Sök gädda och abborre runt vass, grunda partier och kanter mot djupare vatten.",
+        techniques: [
+          "Fiska av vasskanter och grundområden metodiskt.",
+          "Variera jämn invevning med vevstopp.",
+          "Kasta längs kanten, inte bara rakt ut."
+        ],
+        baits: [
+          "Gädda: Fire Tiger, Black Aurora",
+          "Abborre: Olive, Motoroil, Pearl/Silver",
+          "Större profil vid sämre sikt"
+        ]
+      },
+      {
+        id: 5,
+        name: "Gäddviksströmmen / Luleälven",
+        coords: [65.656, 22.015],
+        color: "blue",
+        species: [
+          { name: "Öring", color: "blue" },
+          { name: "Harr", color: "blue" },
+          { name: "Abborre", color: "green" },
+          { name: "Gädda", color: "red" }
+        ],
+        area: "Strömmande vatten",
+        text: "En mer avancerad plats med chans på flera arter. Rekommenderas främst för erfarna fiskare eftersom strömmande vatten kräver mer kontroll och säkerhet.",
+        techniques: [
+          "Leta efter strömkanter, bakvatten och djuphålor.",
+          "Fiska lugnare partier bakom stenar eller uddar.",
+          "Var extra försiktig nära strömmande vatten."
+        ],
+        baits: [
+          "Spinnare och mindre skeddrag",
+          "Jigg i lugnare partier",
+          "Fluga beroende på art och regler"
+        ]
+      },
+      {
+        id: 6,
+        name: "Bensbydammen / Banken",
+        coords: [65.629833, 22.258611],
+        color: "multi",
+        species: [
+          { name: "Abborre", color: "green" },
+          { name: "Gädda", color: "red" }
+        ],
+        area: "Damm/sjöfiske",
+        text: "Ett intressant område för abborre och gädda. Fiska av kanter, växtlighet, grunda vikar och djupare hålor.",
+        techniques: [
+          "Börja med mindre jigg för abborre.",
+          "Fiska nära växtlighet och kanter.",
+          "Byt till större bete om du ser småfisk eller gäddaktivitet."
+        ],
+        baits: [
+          "Abborre: Motoroil, Olive, Emerald Oil",
+          "Gädda: Fire Tiger eller Black Aurora",
+          "Orange/Chartreuse när vattnet är grumligt"
+        ]
+      },
+      {
+        id: 7,
+        name: "Persön",
+        coords: [65.749972, 22.170500],
+        color: "multi",
+        species: [
+          { name: "Gädda", color: "red" },
+          { name: "Abborre", color: "green" }
+        ],
+        area: "Naturfiske utanför stan",
+        text: "Lugnare naturfiske utanför stan med chans på både gädda och abborre. Passar bra för metodiskt fiske kring vikar, grund och kanter.",
+        techniques: [
+          "Börja grunt och jobba dig djupare.",
+          "Kasta flera gånger på samma område vid följare eller hugg.",
+          "Fiska långsammare under kallare perioder."
+        ],
+        baits: [
+          "Gädda: Black Aurora eller Fire Tiger",
+          "Abborre: Emerald Oil eller Motoroil",
+          "Olive fungerar bra vid klarare vatten"
+        ]
+      },
+      {
+        id: 8,
+        name: "Hertsöträsket",
+        coords: [65.579010, 22.310591],
+        color: "multi",
+        species: [
+          { name: "Regnbåge", color: "orange" },
+          { name: "Röding", color: "orange" },
+          { name: "Abborre", color: "green" },
+          { name: "Gädda", color: "red" }
+        ],
+        area: "Put & take / sjöfiske",
+        text: "Hertsöträsket är ett lättillgängligt vatten med planterad regnbåge och röding. Här finns även abborre och gädda, vilket gör platsen bra för både nybörjare och mer erfarna fiskare.",
+        techniques: [
+          "Spinnfiske från land med liten spinnare eller skeddrag.",
+          "Bottenmete eller bombarda kan fungera för ädelfisk.",
+          "Jiggfiske runt kanter kan ge abborre.",
+          "Fiska lugnt och varierat – byt djup tills du hittar fisken."
+        ],
+        baits: [
+          "Regnbåge/röding: små spinnare, skeddrag",
+          "Abborre: Lappkast abborrjigg 7 cm",
+          "Gädda: större jigg eller skeddrag",
+          "Färger: orange, svart, silver, chartreuse"
+        ]
+      },
+      {
+        id: 9,
+        name: "Skärgården / Småskär",
+        coords: [65.460, 22.550],
+        color: "teal",
+        species: [
+          { name: "Harr", color: "teal" }
+        ],
+        area: "Skärgårdsfiske",
+        text: "Längre ut i skärgården finns chans på harr vid steniga stränder, uddar och grunda partier. Detta är en riktig naturupplevelse och passar bäst med båt och bra väderkoll.",
+        techniques: [
+          "Sök steniga stränder och grunda partier.",
+          "Gör långa kast och fiska försiktigt i klart vatten.",
+          "Håll koll på vind, väder och säkerhet."
+        ],
+        baits: [
+          "Små spinnare",
+          "Mindre skeddrag",
+          "Fluga vid lugnare förhållanden"
+        ]
+      }
+    ];
+
+    const markerRefs = {};
+    const cardRefs = {};
+    const bounds = [];
+
+    function markerIcon(spot) {
+      return L.divIcon({
+        html: `<div class="marker ${spot.color}">${spot.id}</div>`,
+        className: "",
+        iconSize: [38, 38],
+        iconAnchor: [19, 19]
+      });
+    }
+
+    function speciesTags(species) {
+      return species.map(s => `<span class="tag ${s.color}">${s.name}</span>`).join("");
+    }
+
+    function googleMapsLink(coords) {
+      return `https://www.google.com/maps?q=${coords[0]},${coords[1]}`;
+    }
+
+    function selectSpot(id) {
+      const spot = spots.find(s => s.id === id);
+      if (!spot) return;
+
+      map.setView(spot.coords, 14, { animate: true });
+      markerRefs[id].openPopup();
+
+      document.getElementById("detailTitle").textContent = `${spot.id}. ${spot.name}`;
+      document.getElementById("detailTags").innerHTML = speciesTags(spot.species);
+      document.getElementById("detailText").textContent = spot.text;
+      document.getElementById("detailTechniques").innerHTML = spot.techniques.map(t => `<li>${t}</li>`).join("");
+      document.getElementById("detailBaits").innerHTML = spot.baits.map(b => `<li>${b}</li>`).join("");
+      document.getElementById("mapsBtn").href = googleMapsLink(spot.coords);
+
+      document.querySelectorAll(".spot-card").forEach(c => c.classList.remove("active"));
+      if (cardRefs[id]) cardRefs[id].classList.add("active");
+    }
+
+    spots.forEach(spot => {
+      bounds.push(spot.coords);
+
+      const marker = L.marker(spot.coords, { icon: markerIcon(spot) }).addTo(map);
+      marker.bindPopup(`
+        <div class="popup">
+          <h2>${spot.id}. ${spot.name}</h2>
+          <p><strong>Fisk:</strong> ${spot.species.map(s => s.name).join(", ")}</p>
+          <p><strong>Typ:</strong> ${spot.area}</p>
+          <p>${spot.text}</p>
+          <a href="${googleMapsLink(spot.coords)}" target="_blank">Öppna i Google Maps</a>
+        </div>
+      `);
+
+      marker.on("click", () => selectSpot(spot.id));
+      markerRefs[spot.id] = marker;
+    });
+
+    const spotList = document.getElementById("spotList");
+
+    spots.forEach(spot => {
+      const card = document.createElement("div");
+      card.className = "spot-card";
+      card.innerHTML = `
+        <div class="mini-marker ${spot.color}">${spot.id}</div>
+        <div>
+          <strong>${spot.name}</strong>
+          <span>${spot.species.map(s => s.name).join(" / ")}</span>
+        </div>
+        <div class="chev">›</div>
+      `;
+
+      card.addEventListener("click", () => selectSpot(spot.id));
+      spotList.appendChild(card);
+      cardRefs[spot.id] = card;
+    });
+
+    function fitAll() {
+      map.fitBounds(bounds, { padding: [40, 40] });
+    }
+
+    function setMapStyle(style, button) {
+      if (currentLayer) map.removeLayer(currentLayer);
+
+      if (style === "satellite") {
+        currentLayer = satelliteLayer;
+      } else {
+        currentLayer = standardLayer;
+      }
+
+      currentLayer.addTo(map);
+
+      document.querySelectorAll(".top-actions .pill").forEach(b => b.classList.remove("active"));
+      button.classList.add("active");
+    }
+
+    fitAll();
+    selectSpot(8);
+  </script>
+</body>
+</html>
